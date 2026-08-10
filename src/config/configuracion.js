@@ -11,7 +11,7 @@ module.exports = {
   puerto: process.env.CNC_PUERTO || 'COM3', // ej. '/dev/ttyUSB0' en Linux
   baudRate: Number(process.env.CNC_BAUDRATE) || 115200,
 
-  pinSensor: 5,          // Pin digital del Arduino conectado al sensor
+  pinSensor: 32,          // Pin digital del Arduino conectado al sensor
   estadoSensorActivo: 1, // Valor lógico que indica "pieza detectada"
 
   servoPinza: 0,          // Índice del servo (P0) usado como pinza
