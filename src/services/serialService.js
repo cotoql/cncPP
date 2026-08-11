@@ -19,7 +19,7 @@ const { SerialPort } = require('serialport');
 const { ReadlineParser } = require('@serialport/parser-readline');
 const configuracion = require('../config/configuracion');
 
-const TIEMPO_MAXIMO_ESPERA_RESPUESTA_MS = 300000; // evita quedar colgado para siempre
+const TIEMPO_MAXIMO_ESPERA_RESPUESTA_MS = 40000; // evita quedar colgado para siempre
 
 let puertoSerial;
 let lectorLineas;
@@ -57,17 +57,20 @@ function inicializarConexion() {
 /**
  * Envía una línea G-code y espera la respuesta "ok" de Marlin
  * antes de continuar (evita saturar el buffer del Arduino).
- * Si no hay respuesta en TIEMPO_MAXIMO_ESPERA_RESPUESTA_MS, rechaza
- * la promesa en vez de colgarse indefinidamente.
+ *
+ * @param {string} comando
+ * @param {number|null} timeoutMs - Tiempo máximo de espera en ms.
+ *   Usa `null` para desactivar el timeout (espera indefinida).
+ *   Por defecto: TIEMPO_MAXIMO_ESPERA_RESPUESTA_MS.
  */
-function enviarComando(comando) {
+function enviarComando(comando, timeoutMs = TIEMPO_MAXIMO_ESPERA_RESPUESTA_MS) {
   return new Promise((resolve, reject) => {
     let finalizado = false;
 
     const limpiar = () => {
       finalizado = true;
       lectorLineas.removeListener('data', escuchaRespuesta);
-      clearTimeout(temporizador);
+      if (temporizador) clearTimeout(temporizador);
     };
 
     const escuchaRespuesta = (linea) => {
@@ -79,19 +82,20 @@ function enviarComando(comando) {
         limpiar();
         reject(new Error(`Marlin respondió error: ${texto}`));
       }
-      // Otras líneas (banner, "echo:", "wait", temperaturas, etc.)
-      // se ignoran aquí; ya quedaron logueadas arriba.
     };
 
-    const temporizador = setTimeout(() => {
-      if (finalizado) return;
-      limpiar();
-      reject(
-        new Error(
-          `Sin respuesta de Marlin tras ${TIEMPO_MAXIMO_ESPERA_RESPUESTA_MS}ms para: ${comando}`
-        )
-      );
-    }, TIEMPO_MAXIMO_ESPERA_RESPUESTA_MS);
+    // Solo se crea el temporizador si timeoutMs no es null
+    const temporizador = timeoutMs
+      ? setTimeout(() => {
+          if (finalizado) return;
+          limpiar();
+          reject(
+            new Error(
+              `Sin respuesta de Marlin tras ${timeoutMs}ms para: ${comando}`
+            )
+          );
+        }, timeoutMs)
+      : null;
 
     lectorLineas.on('data', escuchaRespuesta);
 
@@ -115,9 +119,53 @@ function esperar(milisegundos) {
   return new Promise((resolve) => setTimeout(resolve, milisegundos));
 }
 
+/**
+ * Ejecuta un comando y captura todas las líneas recibidas entre el
+ * envío y la respuesta "ok" (útil para comandos como M43, M119, M105
+ * donde el dato relevante viene ANTES del "ok", no en el "ok" mismo).
+ */
+async function enviarComandoConCaptura(comando) {
+  const lineasCapturadas = [];
+  const capturar = (linea) => lineasCapturadas.push(linea.trim().toLowerCase());
+
+  lectorLineas.on('data', capturar);
+  try {
+    await enviarComando(comando);
+  } finally {
+    lectorLineas.removeListener('data', capturar);
+  }
+
+  return lineasCapturadas.join('\n');
+}
+
 module.exports = {
   inicializarConexion,
   enviarComando,
+  enviarComandoConCaptura, // <-- nuevo
+  cerrarConexion,
+  esperar,
+};
+
+
+async function enviarComandoConCaptura(comando) {
+  const lineasCapturadas = [];
+  const capturar = (linea) => lineasCapturadas.push(linea.trim().toLowerCase());
+
+  lectorLineas.on('data', capturar);
+  try {
+    await enviarComando(comando);
+  } finally {
+    lectorLineas.removeListener('data', capturar);
+  }
+
+  return lineasCapturadas.join('\n');
+}
+
+
+module.exports = {
+  inicializarConexion,
+  enviarComando,
+  enviarComandoConCaptura, // <-- confirma que esta línea esté presente
   cerrarConexion,
   esperar,
 };

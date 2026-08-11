@@ -151,25 +151,36 @@ async function abrirPinza() {
   );
 }
 
-/**
- * Usa el comando nativo de Marlin M226 (wait for pin state) para
- * bloquear la ejecución hasta que el sensor cambie al estado esperado.
- */
 async function esperarSensor() {
-  console.log('Esperando señal del sensor...');
+  console.log(`Esperando señal del sensor (polling M43 P${configuracion.pinSensor})...`);
   actualizarYEmitirEstado({
-    gcode: `M226 P${configuracion.pinSensor} S${configuracion.estadoSensorActivo}`,
+    gcode: `M43 P${configuracion.pinSensor}`,
     pasoTexto: 'Esperando sensor...',
     sensorActivo: true,
   });
 
-  await serialService.enviarComando(
-    `M226 P${configuracion.pinSensor} S${configuracion.estadoSensorActivo}`
+  const intervaloMs = 300;
+  const patronPinActivo = new RegExp(
+    `input\\s*=\\s*${configuracion.estadoSensorActivo}`,
+    'i'
   );
+
+  while (true) {
+    const respuesta = await serialService.enviarComandoConCaptura(
+      `M43 P${configuracion.pinSensor}`
+    );
+
+    if (patronPinActivo.test(respuesta)) {
+      break;
+    }
+
+    await serialService.esperar(intervaloMs);
+  }
 
   console.log('Pieza detectada.');
   actualizarYEmitirEstado({ sensorActivo: false });
 }
+
 
 async function ejecutarCicloRecogerYColocar() {
   await irAPosicionEspera();
