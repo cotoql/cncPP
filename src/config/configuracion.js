@@ -15,11 +15,11 @@ module.exports = {
   estadoSensorActivo: 1, // Valor lógico que indica "pieza detectada"
 
   servoPinza: 0,          // Índice del servo (P0) usado como pinza
-  anguloCerrado: 70,      // Ángulo del servo para cerrar la pinza
+  anguloCerrado: 80,      // Ángulo del servo para cerrar la pinza
   anguloAbierto: 20,      // Ángulo del servo para abrir la pinza
 
   alturaSegura: 80,       // Altura Z de desplazamiento seguro
-  alturaTrabajo: 0,       // Altura Z para tomar/soltar pieza
+  alturaTrabajo: 40,       // Altura Z para tomar/soltar pieza
 
   posicionEspera: { x: 225, y: 340 },
   posicionRecoger: { x: 0, y: 240 },
